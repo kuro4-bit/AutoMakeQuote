@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Soạn báo giá và hóa đơn nội bộ, tự tính VAT và in PDF theo khổ giấy đã chọn.">
+<title>Báo giá Mini</title>
+<style>
+:root{font-family:"Segoe UI",system-ui,sans-serif;color:#1a1830;background:#eef0f5;--accent:#5239b8;--muted:#5b5d71;--line:#e4e3ed;--soft:#f0ecff}
+*{box-sizing:border-box}body{margin:0}button,input,select,textarea{font:inherit}button{cursor:pointer}button,input,select,textarea{border:1px solid var(--line);border-radius:8px}button{padding:9px 13px;color:#282439;background:white;font-weight:650;white-space:nowrap}button:hover{background:var(--soft)}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}button.primary{background:var(--accent);color:white;border-color:var(--accent)}button.primary:hover{background:#422b9c}input,select,textarea{padding:9px 10px;width:100%;color:#1a1830;background:white;min-width:0}textarea{resize:vertical;min-height:62px}input::placeholder,textarea::placeholder{color:#737487}
+.bar{background:white;border-bottom:1px solid var(--line);min-height:72px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px clamp(16px,4vw,52px)}.brand{display:flex;align-items:center;gap:11px;font-size:18px;font-weight:750;white-space:nowrap}.icon{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;background:var(--soft);color:var(--accent);font-size:23px}.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.save{font-size:13px;color:var(--muted);margin-right:6px}
+.editor{padding:24px clamp(16px,3vw,32px) 36px;background:#fbfbfe;border-right:1px solid var(--line)}.intro{margin-bottom:20px}.intro h1{font-size:26px;letter-spacing:-.04em;margin:0 0 5px}.intro p{margin:0;color:var(--muted);font-size:14px}fieldset{margin:0 0 14px;border:1px solid var(--line);background:white;border-radius:12px;padding:14px;min-width:0}legend{font-size:15px;font-weight:750;padding:0 6px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}.wide{grid-column:1/-1}label{display:grid;gap:5px;font-size:14px;font-weight:600;min-width:0}.hint,#error{font-size:13px;color:var(--muted);margin:8px 0 0}#error{color:#a22143}#error:empty{display:none}.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:8px;padding:11px 0;border-bottom:1px solid var(--line)}.row:first-child{padding-top:0}.row .remove{align-self:end;padding:9px;font-weight:700;color:#922344}.line-total{grid-column:1/-1;text-align:right;font-size:13px;color:var(--muted)}#add{margin-top:12px;color:var(--accent)}
+main{display:block;min-height:0}
+.editor{
+  max-height:72vh;
+  max-height:72dvh;
+  overflow-y:auto;
+  scrollbar-gutter:stable;
+  scroll-padding-block:12px;
+}
+.editor input,.editor select,.editor textarea,.editor button{scroll-margin-block:8px}
+.editor :is(input,select,textarea):focus{border-color:var(--accent)}
+.row:focus-within{background:#faf8ff}
+.viewer{
+  min-width:0;
+  background-color:#eeeff6;
+  background-image:radial-gradient(#d9dae6 1px,transparent 1px);
+  background-size:16px 16px;
+}
+.viewer-tools{
+  display:grid;
+  gap:10px;
+  padding:14px clamp(12px,3vw,32px);
+  background:#fbfbfe;
+  border-bottom:1px solid var(--line);
+  box-shadow:0 2px 12px #29224608;
+}
+.viewer-title{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px}
+.viewer-title h2{margin:0;font-size:16px}
+.viewer-title output{
+  color:var(--muted);
+  background:#fff;
+  border:1px solid var(--line);
+  border-radius:20px;
+  padding:4px 9px;
+  font-size:13px;
+  font-weight:600;
+}
+.paper-options,.custom-size{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:8px 12px}
+.paper-options label,.custom-size label{font-size:13px}
+.custom-size[hidden],.paper-error:empty{display:none}
+.paper-error{margin:0;color:#a22143;font-size:13px}
+.paper-stage{padding:20px clamp(12px,3vw,34px) 32px;min-height:0;min-width:0;overflow:auto}
+.paper{
+  --paper-width:210mm;
+  --paper-height:297mm;
+  --paper-margin:14mm;
+  --paper-zoom:1;
+  display:flow-root;
+  width:var(--paper-width);
+  min-height:var(--paper-height);
+  padding:var(--paper-margin);
+  margin:0 auto;
+  zoom:var(--paper-zoom);
+  background:white;
+  box-shadow:0 10px 26px #29224617;
+  color:#201b35;
+  font-size:10pt;
+  overflow-wrap:anywhere;
+}
+.paper table,.doc-small,.words,.sign{font-size:9pt}
+.doc-head{display:flex;justify-content:space-between;gap:14px;border-bottom:2px solid #5239b8;padding-bottom:22px}
+.doc-head>div{min-width:0}
+.seller{font-size:20px;font-weight:750;margin:0 0 6px}
+.doc-meta{text-align:right}
+.doc-meta h2{font-size:22pt;margin:0 0 6px;color:var(--accent);line-height:1.1;letter-spacing:-.04em}
+.doc-small{color:#505165;line-height:1.55;white-space:pre-wrap}
+.buyer{padding:21px 0 19px}
+.caption{font-size:12px;color:#55546c;font-weight:750;text-transform:uppercase;letter-spacing:.06em;margin:0 0 5px}
+.buyer strong{font-size:16px}
+.paper table{width:100%;border-collapse:collapse;table-layout:fixed}
+.paper th,.paper td{padding:7px 5px;text-align:left;border-bottom:1px solid #e0ddeb;vertical-align:top;white-space:pre-wrap}
+.paper th{background:#f0ecff;color:#392785;font-weight:750}
+.paper .right{text-align:right;font-variant-numeric:tabular-nums}
+.totals{max-width:300px;margin:19px 0 15px auto}
+.totals div{display:flex;justify-content:space-between;gap:10px;padding:6px 0}
+.totals .total{border-top:2px solid #ded7f5;color:#422798;font-weight:800;font-size:17px;margin-top:4px}
+.words{padding:12px 0;border-top:1px solid #e4e3ed;margin:0}
+.notes{white-space:pre-wrap;margin:5px 0 14px;line-height:1.5}
+.sign{display:flex;justify-content:space-between;gap:12px;text-align:center;padding:16px 0 48px}
+.paper.compact .doc-head{display:block;padding-bottom:12px}
+.paper.compact .doc-meta{text-align:left;margin-top:8px}
+.paper.compact .doc-meta h2{font-size:17pt}
+.paper.compact .seller{font-size:15px}
+.paper.compact .buyer{padding:12px 0}
+.paper.compact th,.paper.compact td{padding:5px 2px}
+.paper.compact .totals .total{font-size:14px}
+.paper.compact .sign{padding-bottom:24px}
+.paper.short-page .doc-head{padding-bottom:12px}
+.paper.short-page .buyer{padding:12px 0}
+.paper.short-page th,.paper.short-page td{padding-block:5px}
+.paper.short-page .totals{margin-block:10px 8px}
+.paper.short-page .totals div{padding-block:3px}
+.paper.short-page .words{padding-block:8px}
+.paper.short-page .notes{margin-bottom:8px}
+.paper.short-page .sign{padding-block:10px 22px}
+@media screen and (min-width:801px) and (min-height:480px){
+  body{height:100vh;height:100dvh;display:flex;flex-direction:column}
+  .bar{flex:none}
+  main{flex:1;display:grid;grid-template-columns:minmax(350px,480px) minmax(0,1fr)}
+  .editor,.viewer,.paper-stage{overscroll-behavior-y:contain}
+  .editor{max-height:none;min-height:0}
+  .viewer{display:flex;flex-direction:column;min-height:0}
+  .viewer-tools{flex:none}
+  .paper-stage{flex:1}
+}
+@media screen and (max-width:800px){
+  .editor{border-right:0}
+  .bar{flex-wrap:wrap}
+  .save{width:100%;order:4}
+}
+@media print{
+  :root,body,main,.viewer,.paper-stage{
+    display:block;background:white;margin:0;padding:0;
+    width:auto;height:auto;min-height:0;max-height:none;overflow:visible;
+  }
+  .bar,.editor,.viewer-tools{display:none!important}
+  .paper{
+    display:block;width:auto;min-height:0;margin:0;padding:0;zoom:1;box-shadow:none;
+    print-color-adjust:exact;-webkit-print-color-adjust:exact;
+  }
+  .doc-head,.paper tr,.payment-summary,.sign,.buyer{break-inside:avoid}
+  .paper thead{display:table-header-group}
+  .paper .caption{break-after:avoid}
+}
+</style>
+<style id="sheet-print">@page{size:210mm 297mm;margin:14mm}</style>
+<link rel="stylesheet" href="import.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><span class="icon" aria-hidden="true">▤</span>Báo giá Mini</div>
+  <div class="actions"><span class="save" id="save" role="status"></span><button id="demo" type="button">Dữ liệu mẫu</button><button id="new" type="button">Tạo mới</button><button id="print" class="primary" type="submit" form="editor">Xuất PDF / In</button></div>
+</header>
+<main>
+<form id="editor" class="editor" aria-labelledby="editor-title">
+  <div class="intro"><h1 id="editor-title">Soạn chứng từ</h1><p>Thay đổi nội dung và xem ngay bản in bên cạnh.</p></div>
+  <fieldset><legend>Thông tin chứng từ</legend><div class="grid">
+    <label>Loại chứng từ<select data-key="type"><option value="quote">Báo giá</option><option value="invoice">Hóa đơn nội bộ</option></select></label>
+    <label>Số chứng từ<input data-key="number" maxlength="40" placeholder="VD: BG-001"></label>
+    <label>Ngày lập<input data-key="date" type="date"></label>
+    <label><span id="due-label">Hiệu lực đến</span><input data-key="due" type="date"></label>
+  </div></fieldset>
+  <fieldset><legend>Bên bán và khách hàng</legend><div class="grid">
+    <label class="wide">Tên bên bán<input data-key="seller" maxlength="140" placeholder="Tên doanh nghiệp hoặc cửa hàng"></label>
+    <label class="wide">Liên hệ bên bán<textarea data-key="sellerInfo" maxlength="420" placeholder="Địa chỉ, điện thoại, email"></textarea></label>
+    <label class="wide">Tên khách hàng<input data-key="buyer" maxlength="140" placeholder="Tên công ty hoặc người nhận"></label>
+    <label class="wide">Liên hệ khách hàng<textarea data-key="buyerInfo" maxlength="420" placeholder="Địa chỉ, điện thoại, mã số thuế"></textarea></label>
+  </div></fieldset>
+  <fieldset><legend>Danh sách mặt hàng</legend><div id="rows"></div><button id="add" type="button">+ Thêm mặt hàng</button> <button id="review-import" type="button" hidden>Duyệt file QuickScanX</button><p class="import-status" id="import-status" role="status"></p></fieldset>
+  <fieldset><legend>Thanh toán</legend><div class="grid">
+    <label>Giảm giá (%)<input data-key="discount" inputmode="decimal" placeholder="0" maxlength="6" pattern="[0-9]{1,3}([.,][0-9]{1,2})?"></label>
+    <label>VAT (%)<input data-key="vat" inputmode="decimal" placeholder="0" maxlength="6" pattern="[0-9]{1,3}([.,][0-9]{1,2})?"></label>
+    <label class="wide">Ghi chú<textarea data-key="notes" maxlength="1200" placeholder="Thời gian giao hàng, điều khoản hoặc thông tin chuyển khoản"></textarea></label>
+    <label class="wide" style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="checkbox" data-key="sign"> Hiện ô ký xác nhận</label>
+  </div><p class="hint">VAT tính trên số tiền sau giảm giá.</p></fieldset>
+  <p id="error" role="alert"></p>
+</form>
+<section class="viewer" aria-labelledby="preview-title">
+  <div class="viewer-tools">
+    <div class="viewer-title"><h2 id="preview-title">Bản xem trước</h2><output id="sheet-size" aria-label="Kích thước giấy">210 × 297 mm</output></div>
+    <div class="paper-options" id="paper-options">
+      <label>Khổ giấy
+        <select id="paper-format">
+          <option>A4</option><option>A5</option><option>A3</option><option>A6</option>
+          <option>Letter</option><option>Legal</option><option value="custom">Tùy chỉnh</option>
+        </select>
+      </label>
+      <label>Hướng giấy<select id="paper-direction"><option value="portrait">Dọc</option><option value="landscape">Ngang</option></select></label>
+      <label>Lề mỗi bên (mm)<input id="paper-margin" type="number" min="5" max="20" step="0.1" value="14" required></label>
+    </div>
+    <div class="custom-size" id="custom-size" hidden>
+      <label>Cạnh ngắn (mm)<input id="paper-short" type="number" min="100" max="500" step="0.1" value="210" required></label>
+      <label>Cạnh dài (mm)<input id="paper-long" type="number" min="100" max="500" step="0.1" value="297" required></label>
+    </div>
+    <p id="paper-error" class="paper-error" role="status"></p>
+  </div>
+  <div id="paper-stage" class="paper-stage" tabindex="0" role="region" aria-label="Trang chứng từ">
+    <article id="paper" class="paper"></article>
+  </div>
+</section>
+</main>
+<dialog id="import-review" aria-labelledby="import-heading">
+  <div class="import-panel">
+    <h2 id="import-heading">Duyệt mặt hàng từ QuickScanX</h2>
+    <p>Nguồn <strong id="import-source"></strong></p>
+    <p>Đối chiếu và sửa các ô được đánh dấu. Chỉ những dòng đã chọn mới được thêm vào báo giá.</p>
+    <div id="import-mapping" class="import-mapping"></div>
+    <div class="import-table" tabindex="0" aria-label="Các dòng lấy từ file QuickScanX">
+      <table>
+        <thead><tr><th scope="col"><input id="import-all" type="checkbox" aria-label="Chọn tất cả"> Dòng</th><th scope="col">Tên mặt hàng</th><th scope="col">Đơn vị</th><th scope="col">Số lượng</th><th scope="col">Đơn giá (₫)</th><th scope="col">Đối chiếu</th></tr></thead>
+        <tbody id="import-rows"></tbody>
+      </table>
+    </div>
+    <p id="import-message" role="alert"></p>
+    <div class="import-actions"><span id="import-count" role="status"></span><button id="import-later" type="button">Duyệt sau</button><button class="primary" id="import-confirm" type="button">Thêm vào báo giá</button></div>
+  </div>
+</dialog>
+<script src="../shared/handoff.js"></script>
+<script src="import.js"></script>
+<script>
+"use strict";
+const $ = selector => document.querySelector(selector);
+const editor = $("#editor");
+const rows = $("#rows");
+const key = "bao-gia-mini.v1";
+const numberFormat = new Intl.NumberFormat("vi-VN");
+const amount = n => numberFormat.format(n);
+const safe = value => String(value).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[ch]);
+const today = () => {
+  const local = new Date();
+  return [local.getFullYear(), String(local.getMonth()+1).padStart(2,"0"), String(local.getDate()).padStart(2,"0")].join("-");
+};
+const item = () => ({name:"", unit:"",qty:"1",price:""});
+const fresh = () => ({type:"quote",number:"",date:today(),due:"",seller:"",sellerInfo:"",buyer:"",buyerInfo:"",discount:"",vat:"",notes:"",sign:false,items:[item()]});
+const sample = () => ({
+  ...fresh(), number:"BG-001", seller:"XƯỞNG BAO BÌ MẪU",
+  sellerInfo:"Bộ phận kinh doanh · sales@example.com",
+  buyer:"Công ty Khách hàng Mẫu", buyerInfo:"Bộ phận mua hàng",
+  discount:"5", vat:"8", sign:true, notes:"Đơn giá tính theo VNĐ. Thời gian giao hàng được xác nhận khi đặt hàng.",
+  items:[
+    {name:"Bao PP dệt ghép màng BOPP",unit:"Cái",qty:"1000",price:"4200"},
+    {name:"Thiết kế mẫu in",unit:"Gói",qty:"1",price:"650000"},
+    {name:"Đóng gói và giao hàng",unit:"Lô",qty:"1",price:"250000"}
+  ]
+});
+function restore(){
+  try{
+    const raw = JSON.parse(localStorage.getItem(key));
+    if(raw && Array.isArray(raw.items) && raw.items.length){
+      return {...fresh(), ...raw, items:raw.items.map(row=>({...item(),...row}))};
+    }
+  }catch{}
+  return fresh();
+}
+let state = restore();
+function save(){
+  try{ localStorage.setItem(key,JSON.stringify(state)); $("#save").textContent = "Đã lưu trên trình duyệt"; return true; }
+  catch{ $("#save").textContent = "Trình duyệt chưa lưu được bản nháp"; return false; }
+}
+// Quantities have at most three decimal places. Rates use hundredths of a percent.
+function scaled(raw, digits, places){
+  const parts = String(raw ?? "").trim().match(/^([0-9]+)(?:[.,]([0-9]+))?$/);
+  if(!parts || parts[1].length > digits || (parts[2] && parts[2].length > places)) return 0n;
+  return BigInt(parts[1] + (parts[2] ?? "").padEnd(places,"0"));
+}
+const quantity = value => scaled(value,9,3);
+const price = value => scaled(value,10,0);
+const rate = value => {
+  const result = scaled(value,3,2);
+  return result <= 10000n ? result : 0n;
+};
+const round = (numerator,denominator) => (numerator + denominator/2n)/denominator;
+const lineTotal = row => round(quantity(row.qty)*price(row.price),1000n);
+function totals(data){
+  const subtotal = data.items.reduce((sum,row)=>sum+lineTotal(row),0n);
+  const discount = round(subtotal*rate(data.discount),10000n);
+  const tax = round((subtotal-discount)*rate(data.vat),10000n);
+  return {subtotal,discount,tax,total:subtotal-discount+tax};
+}
+function vietnamese(n){
+  if(!n) return "Không đồng";
+  const digit = ["không","một","hai","ba","bốn","năm","sáu","bảy","tám","chín"];
+  const groups=[];
+  while(n){ groups.unshift(Number(n%1000n)); n/=1000n; }
+  const result=[];
+  let hasTierContent=false;
+  groups.forEach((group,index)=>{
+    const position = groups.length-index-1;
+    if(!group){
+      if(position && position%3===0 && hasTierContent){
+        result.push(Array(position/3).fill("tỷ").join(" "));
+        hasTierContent=false;
+      }
+      return;
+    }
+    hasTierContent=true;
+    const hundreds=Math.floor(group/100), tens=Math.floor(group/10)%10, ones=group%10;
+    if(hundreds || index) result.push(digit[hundreds],"trăm");
+    if(tens>1) result.push(digit[tens],"mươi");
+    if(tens===1) result.push("mười");
+    if(!tens && ones && (hundreds || index)) result.push("lẻ");
+    if(ones) result.push(ones===1&&tens>1 ? "mốt" : ones===5&&tens ? "lăm" : digit[ones]);
+    if(position%3) result.push(["","nghìn","triệu"][position%3]);
+    if(position && position%3===0){
+      result.push(Array(position/3).fill("tỷ").join(" "));
+      hasTierContent=false;
+    }
+  });
+  const phrase=result.join(" ");
+  return phrase[0].toUpperCase()+phrase.slice(1)+" đồng";
+}
+const dateText = value => value ? value.split("-").reverse().join("/") : "";
+function renderPaper(){
+  const d=state;
+  const money=totals(d);
+  const invoice=d.type==="invoice";
+  const rateText = value => String(Number(rate(value))/100).replace(".",",")+"%";
+  const visible = d.items.filter(row=>row.name.trim() || row.unit.trim() || row.price.trim() || (row.qty.trim() && row.qty.trim()!=="1"));
+  $("#due-label").textContent=invoice?"Hạn thanh toán":"Hiệu lực đến";
+  $("#paper").innerHTML = '<header class="doc-head"><div><p class="seller">'+safe(d.seller||"Tên bên bán")+'</p><div class="doc-small">'+safe(d.sellerInfo)+'</div></div>'
+    + '<div class="doc-meta"><h2>'+(invoice?"HÓA ĐƠN NỘI BỘ":"BÁO GIÁ")+'</h2><div class="doc-small">'+[d.number && "Số "+safe(d.number),dateText(d.date),d.due && ((invoice?"Hạn thanh toán ":"Hiệu lực đến ")+dateText(d.due))].filter(Boolean).join("\n")+'</div></div></header>'
+    + '<section class="buyer"><p class="caption">Khách hàng</p><strong>'+safe(d.buyer||"Tên khách hàng")+'</strong><div class="doc-small">'+safe(d.buyerInfo)+'</div></section>'
+    + '<table aria-label="Bảng mặt hàng"><colgroup><col style="width:7%"><col style="width:33%"><col style="width:10%"><col style="width:13%"><col style="width:17%"><col style="width:20%"></colgroup><thead><tr><th scope="col">STT</th><th scope="col">Mặt hàng</th><th scope="col">ĐVT</th><th scope="col" class="right">SL</th><th scope="col" class="right">Đơn giá</th><th scope="col" class="right">Thành tiền</th></tr></thead><tbody>'
+    + (visible.length ? visible.map((row,index)=>'<tr><td>'+(index+1)+'</td><td>'+safe(row.name||"—")+'</td><td>'+safe(row.unit||"—")+'</td><td class="right">'+amount(Number(quantity(row.qty))/1000)+'</td><td class="right">'+amount(price(row.price))+'</td><td class="right">'+amount(lineTotal(row))+'</td></tr>').join("") : '<tr><td colspan="6">Chưa có mặt hàng</td></tr>')
+    + '</tbody></table><div class="payment-summary"><section class="totals"><div><span>Tạm tính</span><span>'+amount(money.subtotal)+' ₫</span></div>'
+    + (rate(d.discount) ? '<div><span>Giảm giá ('+rateText(d.discount)+')</span><span>−'+amount(money.discount)+' ₫</span></div>' : '')
+    + '<div><span>VAT ('+rateText(d.vat)+')</span><span>'+amount(money.tax)+' ₫</span></div>'
+    + '<div class="total"><span>Tổng thanh toán</span><span>'+amount(money.total)+' ₫</span></div></section>'
+    + '<p class="words"><strong>Bằng chữ</strong> '+vietnamese(money.total)+'.</p></div>'
+    + (d.notes.trim() ? '<p class="caption">Ghi chú</p><p class="notes">'+safe(d.notes)+'</p>' : '')
+    + (d.sign ? '<section class="sign"><strong>Đại diện bên bán</strong><strong>Xác nhận của khách hàng</strong></section>' : '');
+}
+function renderRows(){
+  rows.innerHTML=state.items.map((row,i)=>'<div class="row" data-index="'+i+'">'
+    + '<label class="wide">Tên mặt hàng '+(i+1)+'<input maxlength="180" data-item="name" value="'+safe(row.name)+'" placeholder="Tên sản phẩm hoặc dịch vụ"></label>'
+    + '<label>Đơn vị<input maxlength="24" data-item="unit" value="'+safe(row.unit)+'" placeholder="Cái"></label>'
+    + '<label>Số lượng<input inputmode="decimal" maxlength="13" pattern="[0-9]{1,9}([.,][0-9]{1,3})?" data-item="qty" value="'+safe(row.qty)+'"></label>'
+    + '<label>Đơn giá (₫)<input inputmode="numeric" maxlength="10" pattern="[0-9]{1,10}" data-item="price" value="'+safe(row.price)+'" placeholder="0"></label>'
+    + '<button class="remove" type="button" aria-label="Xóa mặt hàng '+(i+1)+'">×</button><output class="line-total">'+amount(lineTotal(row))+' ₫</output></div>').join("");
+}
+function fill(){
+  editor.querySelectorAll("[data-key]").forEach(field=>{
+    if(field.type==="checkbox") field.checked=state[field.dataset.key];
+    else field.value=state[field.dataset.key];
+    field.setCustomValidity("");
+  });
+  renderRows();
+  renderPaper();
+  $("#error").textContent="";
+}
+editor.addEventListener("input",event=>{
+  const field=event.target;
+  if(field.dataset.key){
+    const name=field.dataset.key;
+    state[name]=field.type==="checkbox"?field.checked:field.value;
+    if(name==="vat" || name==="discount") field.setCustomValidity(scaled(field.value,3,2)>10000n?"Nhập tỷ lệ từ 0 đến 100%.":"");
+  }
+  if(field.dataset.item){
+    const row=field.closest(".row");
+    const data=state.items[Number(row.dataset.index)];
+    data[field.dataset.item]=field.value;
+    row.querySelector("output").textContent=amount(lineTotal(data))+" ₫";
+  }
+  $("#error").textContent="";
+  renderPaper();
+  save();
+});
+$("#add").addEventListener("click",()=>{
+  state.items.push(item()); renderRows(); renderPaper(); save();
+  rows.lastElementChild.querySelector("input").focus();
+});
+rows.addEventListener("click",event=>{
+  const button=event.target.closest(".remove");
+  if(!button)return;
+  const index=Number(button.closest(".row").dataset.index);
+  state.items.splice(index,1);
+  if(!state.items.length) state.items.push(item());
+  renderRows(); renderPaper(); save();
+  rows.children[Math.min(index,state.items.length-1)].querySelector("input").focus();
+});
+for(const [id,factory] of [["#new",fresh],["#demo",sample]]){
+  $(id).addEventListener("click",()=>{
+    if(!confirm("Thay nội dung bản nháp hiện tại?")) return;
+    state=factory(); fill(); save();
+    editor.scrollTop=0;
+  });
+}
+editor.addEventListener("submit",event=>{
+  event.preventDefault();
+  const invalidRate=["discount","vat"].find(name=>scaled(state[name],3,2)>10000n);
+  if(invalidRate){
+    const field=editor.querySelector('[data-key="'+invalidRate+'"]');
+    field.setCustomValidity("Nhập tỷ lệ từ 0 đến 100%.");
+    field.reportValidity();
+    return;
+  }
+  const named=state.items.some(row=>row.name.trim());
+  const invalid=state.items.findIndex(row=>(row.name.trim() || row.price.trim() || row.unit.trim() || (row.qty && row.qty!=="1")) &&
+    (!row.name.trim() || quantity(row.qty)<=0n || !row.price.trim()));
+  if(!named || invalid>=0){
+    $("#error").textContent="Thêm ít nhất một mặt hàng. Mỗi dòng cần tên, số lượng lớn hơn 0 và đơn giá.";
+    const row=rows.children[Math.max(0,invalid)];
+    (Array.from(row.querySelectorAll("input")).find(field=>field.dataset.item!=="unit" && (!field.value.trim() || (field.dataset.item==="qty" && !quantity(field.value)))) || row.querySelector("input")).focus();
+    return;
+  }
+  const invalidPaper = validateSheet();
+  if(invalidPaper){
+    invalidPaper.reportValidity();
+    return;
+  }
+  window.print();
+});
+const sheetOptions = {
+  A3:[297,420],
+  A4:[210,297],
+  A5:[148,210],
+  A6:[105,148],
+  Letter:[215.9,279.4],
+  Legal:[215.9,355.6]
+};
+const sheetKey = "bao-gia-mini.paper.v1";
+const defaultSheet = {format:"A4",direction:"portrait",margin:14,short:210,long:297};
+function restoreSheet(){
+  try{
+    const data = JSON.parse(localStorage.getItem(sheetKey));
+    if(!data || (!Object.hasOwn(sheetOptions,data.format) && data.format!=="custom")) return {...defaultSheet};
+    const sizeIsValid = Number.isFinite(data.short) && Number.isFinite(data.long) &&
+      data.short >= 100 && data.short <= data.long && data.long <= 500;
+    return {
+      format:data.format,
+      direction:data.direction==="landscape"?"landscape":"portrait",
+      margin:Number.isFinite(data.margin) && data.margin >= 5 && data.margin <= 20 ? data.margin : defaultSheet.margin,
+      short:sizeIsValid ? data.short : defaultSheet.short,
+      long:sizeIsValid ? data.long : defaultSheet.long
+    };
+  }catch{
+    return {...defaultSheet};
+  }
+}
+const sheet = restoreSheet();
+const paper = $("#paper");
+const paperStage = $("#paper-stage");
+const paperFormat = $("#paper-format");
+const paperDirection = $("#paper-direction");
+const paperMargin = $("#paper-margin");
+const paperShort = $("#paper-short");
+const paperLong = $("#paper-long");
+
+function sheetDimensions(){
+  const sides = sheet.format==="custom" ? [sheet.short,sheet.long] : sheetOptions[sheet.format];
+  return sheet.direction==="landscape" ? [sides[1],sides[0]] : sides;
+}
+function fitPaper(){
+  const styles = getComputedStyle(paperStage);
+  const available = paperStage.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight);
+  if(available > 0){
+    const [width] = sheetDimensions();
+    paper.style.setProperty("--paper-zoom",Math.min(1,available/(width*96/25.4)));
+  }
+}
+function applySheet(){
+  const [width,height] = sheetDimensions();
+  paper.style.setProperty("--paper-width",width+"mm");
+  paper.style.setProperty("--paper-height",height+"mm");
+  paper.style.setProperty("--paper-margin",sheet.margin+"mm");
+  paper.classList.toggle("compact",width-2*sheet.margin < 135);
+  paper.classList.toggle("short-page",height-2*sheet.margin < 155);
+  $("#sheet-size").textContent = numberFormat.format(width)+" × "+numberFormat.format(height)+" mm";
+  $("#sheet-print").textContent = "@page { size: "+width+"mm "+height+"mm; margin: "+sheet.margin+"mm; }";
+  fitPaper();
+}
+function validateSheet(){
+  paperLong.setCustomValidity("");
+  if(paperFormat.value==="custom"){
+    if(!paperShort.validity.valid) return paperShort;
+    if(!paperLong.validity.valid) return paperLong;
+    if(paperLong.valueAsNumber < paperShort.valueAsNumber){
+      paperLong.setCustomValidity("Cạnh dài phải lớn hơn hoặc bằng cạnh ngắn.");
+      return paperLong;
+    }
+  }
+  return paperMargin.validity.valid ? null : paperMargin;
+}
+$(".viewer-tools").addEventListener("input",()=>{
+  const custom = paperFormat.value==="custom";
+  $("#custom-size").hidden = !custom;
+  const invalidField = validateSheet();
+  $("#paper-error").textContent = invalidField ? invalidField.validationMessage : "";
+  if(invalidField) return;
+
+  sheet.format = paperFormat.value;
+  sheet.direction = paperDirection.value;
+  sheet.margin = paperMargin.valueAsNumber;
+  if(custom){
+    sheet.short = paperShort.valueAsNumber;
+    sheet.long = paperLong.valueAsNumber;
+  }
+  try{ localStorage.setItem(sheetKey,JSON.stringify(sheet)); }catch{}
+  applySheet();
+});
+paperFormat.value = sheet.format;
+paperDirection.value = sheet.direction;
+paperMargin.value = sheet.margin;
+paperShort.value = sheet.short;
+paperLong.value = sheet.long;
+$("#custom-size").hidden = sheet.format!=="custom";
+applySheet();
+new ResizeObserver(fitPaper).observe(paperStage);
+
+editor.addEventListener("focusin",event=>{
+  const field = event.target.getBoundingClientRect();
+  const panel = editor.getBoundingClientRect();
+  if(field.bottom > panel.bottom-12){
+    editor.scrollTop += field.bottom-panel.bottom+12;
+  }else if(field.top < panel.top+12){
+    editor.scrollTop -= panel.top-field.top+12;
+  }
+});
+
+fill();
+save();
+initQuoteImport({
+  alreadyAdded(id) {
+    return state.importIds?.includes(id) || false;
+  },
+  addItems(newItems, id) {
+    const previous = state;
+    const existing = state.items.filter(row => row.name.trim() || row.unit.trim() || row.price.trim() ||
+      (row.qty.trim() && row.qty.trim() !== "1"));
+    state = { ...state, items: [...existing, ...newItems], importIds: [...(state.importIds ?? []), id] };
+    if (!save()) {
+      state = previous;
+      return false;
+    }
+    renderRows();
+    renderPaper();
+    rows.children[existing.length]?.querySelector("input")?.focus();
+    return true;
+  },
+});
+</script>
+</body>
+</html>
+
