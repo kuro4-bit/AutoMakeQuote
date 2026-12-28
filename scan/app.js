@@ -91,6 +91,7 @@ const state = {
   apiKey: "",
   model: DEFAULT_MODEL,
   source: null,
+  resultSource: null,
   result: structuredClone(SAMPLE),
   request: null,
 };
@@ -175,6 +176,7 @@ function selectFiles(files) {
   setStatus();
   setStep("upload");
   renderSource();
+  updateResultControls();
 }
 
 function renderKeyStatus() {
@@ -322,6 +324,7 @@ async function extractData(model = state.model) {
   const source = state.source;
   const request = new AbortController();
   state.request = request;
+  state.resultSource = null;
   const timeout = setTimeout(() => {
     request.abort(new DOMException("Đã hết thời gian chờ Gemini.", "TimeoutError"));
   }, REQUEST_TIMEOUT_SECONDS * 1000);
@@ -337,6 +340,7 @@ async function extractData(model = state.model) {
       sourceName: source.file.name,
       sample: false,
     };
+    state.resultSource = source;
     renderTable();
     setStatus(table.rows.length ? "Đã bóc tách xong. Bạn có thể kiểm tra và chỉnh sửa bảng." : "Gemini không tìm thấy dòng dữ liệu trong tệp.");
   } catch (error) {
@@ -462,7 +466,8 @@ function updateResultControls() {
   ui.add.disabled = busy || !columns.length;
   ui.csv.disabled = ui.xlsx.disabled = busy || !rows.length;
   const send = byId("send-to-quote");
-  send.disabled = transferInProgress || busy || !rows.length || state.result.sample;
+  send.disabled = !canSendToQuote();
+  byId("transfer-hint").hidden = busy || state.result.sample || (state.source !== null && state.resultSource === state.source);
   send.title = state.result.sample ? "Hãy bóc tách file bằng Gemini để chuyển sang MiniQuote." : "";
   ui.result.setAttribute("aria-busy", String(busy));
 }
@@ -580,8 +585,13 @@ function downloadBlob(blob, filename) {
 
 let transferInProgress = false;
 
+function canSendToQuote() {
+  return !transferInProgress && !state.request && Boolean(state.source) &&
+    state.resultSource === state.source && !state.result.sample && state.result.rows.length > 0;
+}
+
 async function sendToQuote() {
-  if (transferInProgress || state.request || state.result.sample || !state.result.rows.length) return;
+  if (!canSendToQuote()) return;
   transferInProgress = true;
   updateResultControls();
   const target = window.open("about:blank", "_blank");
@@ -685,7 +695,9 @@ ui.file.addEventListener("change", () => {
 ui.pick.addEventListener("click", () => ui.file.click());
 ui.remove.addEventListener("click", () => {
   state.source = null;
+  state.resultSource = null;
   renderSource();
+  updateResultControls();
   setStatus();
   setStep(state.result.sample ? "upload" : "review");
   ui.pick.focus();

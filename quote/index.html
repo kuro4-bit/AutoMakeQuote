@@ -21,6 +21,9 @@ main{display:block;min-height:0}
 .editor input,.editor select,.editor textarea,.editor button{scroll-margin-block:8px}
 .editor :is(input,select,textarea):focus{border-color:var(--accent)}
 .row:focus-within{background:#faf8ff}
+.price-error{display:none;color:#a22143;font-size:12px}
+input[data-item="price"][aria-invalid="true"]{border-color:#a22143}
+input[data-item="price"][aria-invalid="true"]+.price-error{display:block}
 .viewer{
   min-width:0;
   background-color:#eeeff6;
@@ -140,7 +143,7 @@ main{display:block;min-height:0}
 <body>
 <header class="bar">
   <div class="brand"><span class="icon" aria-hidden="true">▤</span>Báo giá Mini</div>
-  <div class="actions"><span class="save" id="save" role="status"></span><button id="demo" type="button">Dữ liệu mẫu</button><button id="new" type="button">Tạo mới</button><button id="print" class="primary" type="submit" form="editor">Xuất PDF / In</button></div>
+  <div class="actions"><span class="save" id="save" role="status"></span><button id="reload-draft" type="button" hidden>Tải bản đã lưu</button><button id="demo" type="button">Dữ liệu mẫu</button><button id="new" type="button">Tạo mới</button><button id="print" class="primary" type="submit" form="editor">Xuất PDF / In</button></div>
 </header>
 <main>
 <form id="editor" class="editor" aria-labelledby="editor-title">
@@ -194,7 +197,7 @@ main{display:block;min-height:0}
   <div class="import-panel">
     <h2 id="import-heading">Duyệt mặt hàng từ QuickScanX</h2>
     <p>Nguồn <strong id="import-source"></strong></p>
-    <p>Đối chiếu và sửa các ô được đánh dấu. Chỉ những dòng đã chọn mới được thêm vào báo giá.</p>
+    <p>Đối chiếu và sửa các ô được đánh dấu. Chỉ những dòng đã chọn mới được thêm vào báo giá. Khi đổi cột, các ô bạn đã sửa được giữ lại.</p>
     <div id="import-mapping" class="import-mapping"></div>
     <div class="import-table" tabindex="0" aria-label="Các dòng lấy từ file QuickScanX">
       <table>
@@ -207,6 +210,7 @@ main{display:block;min-height:0}
   </div>
 </dialog>
 <script src="../shared/handoff.js"></script>
+<script src="money.js"></script>
 <script src="import.js"></script>
 <script>
 "use strict";
@@ -215,7 +219,8 @@ const editor = $("#editor");
 const rows = $("#rows");
 const key = "bao-gia-mini.v1";
 const numberFormat = new Intl.NumberFormat("vi-VN");
-const amount = n => numberFormat.format(n);
+const amount = n => n === null ? "—" : numberFormat.format(n);
+const currency = n => n === null ? "—" : amount(n)+" ₫";
 const safe = value => String(value).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[ch]);
 const today = () => {
   const local = new Date();
@@ -234,9 +239,11 @@ const sample = () => ({
     {name:"Đóng gói và giao hàng",unit:"Lô",qty:"1",price:"250000"}
   ]
 });
+let savedDraft = null;
 function restore(){
   try{
-    const raw = JSON.parse(localStorage.getItem(key));
+    savedDraft = localStorage.getItem(key);
+    const raw = JSON.parse(savedDraft);
     if(raw && Array.isArray(raw.items) && raw.items.length){
       return {...fresh(), ...raw, items:raw.items.map(row=>({...item(),...row}))};
     }
@@ -244,10 +251,44 @@ function restore(){
   return fresh();
 }
 let state = restore();
-function save(){
-  try{ localStorage.setItem(key,JSON.stringify(state)); $("#save").textContent = "Đã lưu trên trình duyệt"; return true; }
-  catch{ $("#save").textContent = "Trình duyệt chưa lưu được bản nháp"; return false; }
+const saveStatus = $("#save");
+const reloadDraft = $("#reload-draft");
+
+function showDraftConflict(){
+  saveStatus.textContent = "Tab khác đã lưu bản nháp mới hơn. Thay đổi ở tab này chưa được lưu.";
+  reloadDraft.hidden = false;
 }
+
+async function save(draft = state){
+  const snapshot = JSON.stringify(draft);
+  function write(){
+    if(localStorage.getItem(key) !== savedDraft){
+      showDraftConflict();
+      return "conflict";
+    }
+    localStorage.setItem(key,snapshot);
+    savedDraft = snapshot;
+    saveStatus.textContent = "Đã lưu trên trình duyệt";
+    reloadDraft.hidden = true;
+    return "saved";
+  }
+  try{
+    // Serialize the read-and-write across tabs that share this draft.
+    return navigator.locks ? await navigator.locks.request(key,write) : write();
+  }catch{
+    saveStatus.textContent = "Trình duyệt chưa lưu được bản nháp";
+    return "error";
+  }
+}
+
+window.addEventListener("storage",event=>{
+  if(event.storageArea === localStorage && (event.key === key || event.key === null) &&
+      localStorage.getItem(key) !== savedDraft) showDraftConflict();
+});
+reloadDraft.addEventListener("click",()=>{
+  if(confirm("Tải bản mới nhất đã lưu? Các chỉnh sửa chưa lưu ở tab này sẽ bị bỏ.")) location.reload();
+});
+if(savedDraft !== null) saveStatus.textContent = "Đã lưu trên trình duyệt";
 // Quantities have at most three decimal places. Rates use hundredths of a percent.
 function scaled(raw, digits, places){
   const parts = String(raw ?? "").trim().match(/^([0-9]+)(?:[.,]([0-9]+))?$/);
@@ -255,15 +296,25 @@ function scaled(raw, digits, places){
   return BigInt(parts[1] + (parts[2] ?? "").padEnd(places,"0"));
 }
 const quantity = value => scaled(value,9,3);
-const price = value => scaled(value,10,0);
 const rate = value => {
   const result = scaled(value,3,2);
   return result <= 10000n ? result : 0n;
 };
 const round = (numerator,denominator) => (numerator + denominator/2n)/denominator;
-const lineTotal = row => round(quantity(row.qty)*price(row.price),1000n);
-function totals(data){
-  const subtotal = data.items.reduce((sum,row)=>sum+lineTotal(row),0n);
+const isFilledItem = row => row.name.trim() || row.unit.trim() || row.price.trim() ||
+  (row.qty.trim() && row.qty.trim()!=="1");
+function lineTotal(row){
+  const units = quantity(row.qty);
+  const unitPrice = quotePrice(row.price);
+  return units > 0n && unitPrice !== null ? round(units*unitPrice,1000n) : null;
+}
+function totals(data,visible){
+  let subtotal = 0n;
+  for(const row of visible){
+    const amount = lineTotal(row);
+    if(amount === null) return {subtotal:null,discount:null,tax:null,total:null};
+    subtotal += amount;
+  }
   const discount = round(subtotal*rate(data.discount),10000n);
   const tax = round((subtotal-discount)*rate(data.vat),10000n);
   return {subtotal,discount,tax,total:subtotal-discount+tax};
@@ -303,31 +354,39 @@ function vietnamese(n){
 const dateText = value => value ? value.split("-").reverse().join("/") : "";
 function renderPaper(){
   const d=state;
-  const money=totals(d);
+  const visible=d.items.filter(isFilledItem);
+  const money=totals(d,visible);
   const invoice=d.type==="invoice";
   const rateText = value => String(Number(rate(value))/100).replace(".",",")+"%";
-  const visible = d.items.filter(row=>row.name.trim() || row.unit.trim() || row.price.trim() || (row.qty.trim() && row.qty.trim()!=="1"));
   $("#due-label").textContent=invoice?"Hạn thanh toán":"Hiệu lực đến";
   $("#paper").innerHTML = '<header class="doc-head"><div><p class="seller">'+safe(d.seller||"Tên bên bán")+'</p><div class="doc-small">'+safe(d.sellerInfo)+'</div></div>'
     + '<div class="doc-meta"><h2>'+(invoice?"HÓA ĐƠN NỘI BỘ":"BÁO GIÁ")+'</h2><div class="doc-small">'+[d.number && "Số "+safe(d.number),dateText(d.date),d.due && ((invoice?"Hạn thanh toán ":"Hiệu lực đến ")+dateText(d.due))].filter(Boolean).join("\n")+'</div></div></header>'
     + '<section class="buyer"><p class="caption">Khách hàng</p><strong>'+safe(d.buyer||"Tên khách hàng")+'</strong><div class="doc-small">'+safe(d.buyerInfo)+'</div></section>'
     + '<table aria-label="Bảng mặt hàng"><colgroup><col style="width:7%"><col style="width:33%"><col style="width:10%"><col style="width:13%"><col style="width:17%"><col style="width:20%"></colgroup><thead><tr><th scope="col">STT</th><th scope="col">Mặt hàng</th><th scope="col">ĐVT</th><th scope="col" class="right">SL</th><th scope="col" class="right">Đơn giá</th><th scope="col" class="right">Thành tiền</th></tr></thead><tbody>'
-    + (visible.length ? visible.map((row,index)=>'<tr><td>'+(index+1)+'</td><td>'+safe(row.name||"—")+'</td><td>'+safe(row.unit||"—")+'</td><td class="right">'+amount(Number(quantity(row.qty))/1000)+'</td><td class="right">'+amount(price(row.price))+'</td><td class="right">'+amount(lineTotal(row))+'</td></tr>').join("") : '<tr><td colspan="6">Chưa có mặt hàng</td></tr>')
-    + '</tbody></table><div class="payment-summary"><section class="totals"><div><span>Tạm tính</span><span>'+amount(money.subtotal)+' ₫</span></div>'
-    + (rate(d.discount) ? '<div><span>Giảm giá ('+rateText(d.discount)+')</span><span>−'+amount(money.discount)+' ₫</span></div>' : '')
-    + '<div><span>VAT ('+rateText(d.vat)+')</span><span>'+amount(money.tax)+' ₫</span></div>'
-    + '<div class="total"><span>Tổng thanh toán</span><span>'+amount(money.total)+' ₫</span></div></section>'
-    + '<p class="words"><strong>Bằng chữ</strong> '+vietnamese(money.total)+'.</p></div>'
+    + (visible.length ? visible.map((row,index)=>'<tr><td>'+(index+1)+'</td><td>'+safe(row.name||"—")+'</td><td>'+safe(row.unit||"—")+'</td><td class="right">'+amount(Number(quantity(row.qty))/1000)+'</td><td class="right">'+amount(quotePrice(row.price))+'</td><td class="right">'+amount(lineTotal(row))+'</td></tr>').join("") : '<tr><td colspan="6">Chưa có mặt hàng</td></tr>')
+    + '</tbody></table><div class="payment-summary"><section class="totals"><div><span>Tạm tính</span><span>'+currency(money.subtotal)+'</span></div>'
+    + (rate(d.discount) ? '<div><span>Giảm giá ('+rateText(d.discount)+')</span><span>'+(money.discount === null ? "—" : "−"+currency(money.discount))+'</span></div>' : '')
+    + '<div><span>VAT ('+rateText(d.vat)+')</span><span>'+currency(money.tax)+'</span></div>'
+    + '<div class="total"><span>Tổng thanh toán</span><span>'+currency(money.total)+'</span></div></section>'
+    + (money.total === null ? '<p class="words">Kiểm tra số lượng và đơn giá của các dòng đang soạn.</p>'
+      : '<p class="words"><strong>Bằng chữ</strong> '+vietnamese(money.total)+'.</p>')+'</div>'
     + (d.notes.trim() ? '<p class="caption">Ghi chú</p><p class="notes">'+safe(d.notes)+'</p>' : '')
     + (d.sign ? '<section class="sign"><strong>Đại diện bên bán</strong><strong>Xác nhận của khách hàng</strong></section>' : '');
 }
+function validatePriceField(field){
+  const invalid = field.value.trim() !== "" && quotePrice(field.value) === null;
+  field.setAttribute("aria-invalid",String(invalid));
+  field.setCustomValidity(invalid ? "Nhập số tiền nguyên, ví dụ 45000 hoặc 45.000." : "");
+}
+
 function renderRows(){
   rows.innerHTML=state.items.map((row,i)=>'<div class="row" data-index="'+i+'">'
     + '<label class="wide">Tên mặt hàng '+(i+1)+'<input maxlength="180" data-item="name" value="'+safe(row.name)+'" placeholder="Tên sản phẩm hoặc dịch vụ"></label>'
     + '<label>Đơn vị<input maxlength="24" data-item="unit" value="'+safe(row.unit)+'" placeholder="Cái"></label>'
     + '<label>Số lượng<input inputmode="decimal" maxlength="13" pattern="[0-9]{1,9}([.,][0-9]{1,3})?" data-item="qty" value="'+safe(row.qty)+'"></label>'
-    + '<label>Đơn giá (₫)<input inputmode="numeric" maxlength="10" pattern="[0-9]{1,10}" data-item="price" value="'+safe(row.price)+'" placeholder="0"></label>'
-    + '<button class="remove" type="button" aria-label="Xóa mặt hàng '+(i+1)+'">×</button><output class="line-total">'+amount(lineTotal(row))+' ₫</output></div>').join("");
+    + '<label>Đơn giá (₫)<input inputmode="numeric" maxlength="22" data-item="price" value="'+safe(row.price)+'" placeholder="0"><span class="price-error">Nhập số tiền nguyên, ví dụ 45.000.</span></label>'
+    + '<button class="remove" type="button" aria-label="Xóa mặt hàng '+(i+1)+'">×</button><output class="line-total">'+currency(lineTotal(row))+'</output></div>').join("");
+  rows.querySelectorAll('[data-item="price"]').forEach(validatePriceField);
 }
 function fill(){
   editor.querySelectorAll("[data-key]").forEach(field=>{
@@ -350,7 +409,8 @@ editor.addEventListener("input",event=>{
     const row=field.closest(".row");
     const data=state.items[Number(row.dataset.index)];
     data[field.dataset.item]=field.value;
-    row.querySelector("output").textContent=amount(lineTotal(data))+" ₫";
+    if(field.dataset.item === "price") validatePriceField(field);
+    row.querySelector("output").textContent=currency(lineTotal(data));
   }
   $("#error").textContent="";
   renderPaper();
@@ -386,8 +446,7 @@ editor.addEventListener("submit",event=>{
     return;
   }
   const named=state.items.some(row=>row.name.trim());
-  const invalid=state.items.findIndex(row=>(row.name.trim() || row.price.trim() || row.unit.trim() || (row.qty && row.qty!=="1")) &&
-    (!row.name.trim() || quantity(row.qty)<=0n || !row.price.trim()));
+  const invalid=state.items.findIndex(row=>isFilledItem(row) && (!row.name.trim() || lineTotal(row)===null));
   if(!named || invalid>=0){
     $("#error").textContent="Thêm ít nhất một mặt hàng. Mỗi dòng cần tên, số lượng lớn hơn 0 và đơn giá.";
     const row=rows.children[Math.max(0,invalid)];
@@ -509,24 +568,19 @@ editor.addEventListener("focusin",event=>{
 });
 
 fill();
-save();
 initQuoteImport({
   alreadyAdded(id) {
     return state.importIds?.includes(id) || false;
   },
-  addItems(newItems, id) {
-    const previous = state;
-    const existing = state.items.filter(row => row.name.trim() || row.unit.trim() || row.price.trim() ||
-      (row.qty.trim() && row.qty.trim() !== "1"));
-    state = { ...state, items: [...existing, ...newItems], importIds: [...(state.importIds ?? []), id] };
-    if (!save()) {
-      state = previous;
-      return false;
-    }
+  async addItems(newItems, id) {
+    const existing = state.items.filter(isFilledItem);
+    const draft = { ...state, items: [...existing, ...newItems], importIds: [...(state.importIds ?? []), id] };
+    const outcome = await save(draft);
+    if (outcome !== "saved") return outcome;
+    state = draft;
     renderRows();
     renderPaper();
-    rows.children[existing.length]?.querySelector("input")?.focus();
-    return true;
+    return "saved";
   },
 });
 </script>

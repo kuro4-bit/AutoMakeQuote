@@ -23,22 +23,11 @@ function initQuoteImport({ alreadyAdded, addItems }) {
   const fold = value => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
     .replace(/đ/g, "d").replace(/[^a-z0-9]+/g, " ").trim();
 
-  function normalize(field, value) {
-    const text = String(value ?? "").trim();
-    if (field === "price") {
-      const plain = text.replace(/\s*(?:₫|đ|vnđ|vnd)\s*$/iu, "");
-      if (typeof value === "string" && /^\d{1,3}([., ])\d{3}(?:\1\d{3})*$/.test(plain)) return plain.replace(/[., ]/g, "");
-      if (typeof value === "string" && /^[0-9]+[.,][0-9]{1,2}$/.test(plain)) return text;
-      return plain;
-    }
-    return text;
-  }
-
   function valid(field, value) {
     if (field === "name") return value.length > 0 && value.length <= 180;
     if (field === "unit") return value.length <= 24;
     if (field === "qty") return /^\d{1,9}([.,]\d{1,3})?$/.test(value) && Number(value.replace(",", ".")) > 0;
-    return /^\d{1,10}$/.test(value);
+    return quotePrice(value) !== null;
   }
 
   function clearLink() {
@@ -57,12 +46,12 @@ function initQuoteImport({ alreadyAdded, addItems }) {
     const { columns, rows, sourceName } = await QuoteHandoff.read(id);
     document.querySelector("#import-source").textContent = sourceName;
     const rowEntries = [];
-    let selectedCount = rows.length;
+    let saving = false;
 
     function updateSelection() {
-      selectedCount = rowEntries.filter(entry => entry.checkbox.checked).length;
+      const selectedCount = rowEntries.filter(entry => entry.checkbox.checked).length;
       count.textContent = `${selectedCount}/${rows.length} dòng được chọn`;
-      confirmButton.disabled = selectedCount === 0;
+      confirmButton.disabled = saving || selectedCount === 0;
       selectAll.checked = selectedCount === rows.length;
       selectAll.indeterminate = selectedCount > 0 && !selectAll.checked;
       message.textContent = "";
@@ -78,6 +67,7 @@ function initQuoteImport({ alreadyAdded, addItems }) {
       select.addEventListener("change", () => {
         rowEntries.forEach((entry, index) => {
           const input = entry.inputs[fieldIndex];
+          if (input.dataset.edited) return;
           setSourceValue(input, rows[index][select.value]);
           mark(input);
         });
@@ -89,7 +79,10 @@ function initQuoteImport({ alreadyAdded, addItems }) {
     });
 
     function setSourceValue(input, value) {
-      input.value = normalize(input.dataset.field, value);
+      const field = input.dataset.field;
+      const price = field === "price" ? quotePrice(value) : null;
+      input.value = price === null ? String(value ?? "").trim() : String(price);
+      input.toggleAttribute("data-invalid-source-price", field === "price" && typeof value === "number" && price === null);
       input.title = value == null ? "" : `Ô trong file: ${value}`;
       if (input.dataset.field === "qty" && typeof value === "string" && /^\d{1,3}[.,]\d{3}$/.test(value.trim())) {
         input.dataset.ambiguous = "true";
@@ -100,7 +93,8 @@ function initQuoteImport({ alreadyAdded, addItems }) {
     }
 
     function mark(input) {
-      const ok = !input.dataset.ambiguous && valid(input.dataset.field, input.value.trim());
+      const ok = !input.dataset.ambiguous && !input.hasAttribute("data-invalid-source-price") &&
+        valid(input.dataset.field, input.value.trim());
       input.setAttribute("aria-invalid", String(!ok));
       return ok;
     }
@@ -124,7 +118,9 @@ function initQuoteImport({ alreadyAdded, addItems }) {
         input.setAttribute("aria-label", `${label}, dòng ${index + 1}`);
         if (key === "qty" || key === "price") input.inputMode = key === "qty" ? "decimal" : "numeric";
         input.addEventListener("input", () => {
+          input.dataset.edited = "true";
           delete input.dataset.ambiguous;
+          input.removeAttribute("data-invalid-source-price");
           mark(input);
           message.textContent = "";
         });
@@ -148,6 +144,7 @@ function initQuoteImport({ alreadyAdded, addItems }) {
     document.querySelector("#import-later").addEventListener("click", () => dialog.close());
 
     confirmButton.addEventListener("click", async () => {
+      if (saving) return;
       if (alreadyAdded(id)) {
         clearLink();
         dialog.close();
@@ -163,13 +160,19 @@ function initQuoteImport({ alreadyAdded, addItems }) {
         return;
       }
       const items = selectedRows.map(({ inputs }) => Object.fromEntries(inputs.map(input => [
-        input.dataset.field, input.value.trim(),
+        input.dataset.field, input.dataset.field === "price" ? String(quotePrice(input.value)) : input.value.trim(),
       ])));
-      if (!addItems(items, id)) {
-        message.textContent = "Chưa lưu được bản nháp. File vẫn có thể được duyệt lại.";
+      saving = true;
+      confirmButton.disabled = true;
+      const outcome = await addItems(items, id);
+      if (outcome !== "saved") {
+        saving = false;
+        updateSelection();
+        message.textContent = outcome === "conflict"
+          ? "Bản nháp đã thay đổi ở tab khác. Chọn Duyệt sau, rồi Tải bản đã lưu để duyệt lại file."
+          : "Chưa lưu được bản nháp. File vẫn có thể được duyệt lại.";
         return;
       }
-      confirmButton.disabled = true;
       dialog.close();
       clearLink();
       status.textContent = `Đã thêm ${items.length} mặt hàng vào báo giá.`;
