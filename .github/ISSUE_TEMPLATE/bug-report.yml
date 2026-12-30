@@ -1,0 +1,40 @@
+name: Báo lỗi
+description: Báo lỗi trong QuickScanX, MiniQuote hoặc luồng chuyển dữ liệu.
+title: '[Lỗi] '
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Khu vực gặp lỗi
+      options:
+        - QuickScanX
+        - MiniQuote
+        - Chuyển dữ liệu QuickScanX → MiniQuote
+        - Khác hoặc chưa rõ
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Các bước tái hiện
+      description: Mô tả thao tác theo thứ tự. Hãy dùng dữ liệu mẫu nếu cần đính kèm ảnh hoặc PDF.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Kết quả thực tế
+      description: Ghi lại thông báo lỗi nếu có. Xóa khóa API và thông tin khách hàng khỏi nội dung đính kèm.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Kết quả mong đợi
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Trình duyệt và hệ điều hành
+      placeholder: Chrome trên Windows 11

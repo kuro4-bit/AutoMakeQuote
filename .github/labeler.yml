@@ -1,0 +1,9 @@
+'area: quickscanx':
+  - changed-files:
+      - any-glob-to-any-file: 'scan/**'
+'area: miniquote':
+  - changed-files:
+      - any-glob-to-any-file: 'quote/**'
+'area: handoff':
+  - changed-files:
+      - any-glob-to-any-file: 'shared/**'

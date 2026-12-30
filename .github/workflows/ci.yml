@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-test:
+    name: Node.js smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Check JavaScript syntax
+        run: |
+          git ls-files -z -- '*.js' '*.cjs' '*.mjs' ':!scan/assets/xlsx.mini.min.js' |
+            xargs -0 -r -n 1 node --check
+        shell: bash
+      - name: Check app routes
+        shell: bash
+        run: |
+          server_log="$RUNNER_TEMP/automakequote-server.log"
+          node server.cjs > "$server_log" 2>&1 &
+          server_pid=$!
+          trap 'status=$?; kill "$server_pid" 2>/dev/null || true; if (( status != 0 )); then cat "$server_log"; fi' EXIT
+
+          for route in / /scan/ /quote/; do
+            status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+              --retry 10 --retry-connrefused --retry-delay 1 --max-time 5 \
+              "http://127.0.0.1:4173${route}")
+            if [[ "$status" != 200 ]]; then
+              echo "GET $route returned HTTP $status, expected 200"
+              exit 1
+            fi
+            echo "GET $route returned HTTP $status"
+          done
