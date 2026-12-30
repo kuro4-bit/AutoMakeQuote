@@ -11,8 +11,6 @@ body:
         - MiniQuote
         - Chuyển dữ liệu QuickScanX → MiniQuote
         - Khác hoặc chưa rõ
-    validations:
-      required: true
   - type: textarea
     id: steps
     attributes:
