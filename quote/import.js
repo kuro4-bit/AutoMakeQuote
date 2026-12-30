@@ -1,5 +1,6 @@
 "use strict";
 
+// Temporary fixture for the MiniQuote pull request label.
 function initQuoteImport({ alreadyAdded, addItems }) {
   const id = new URLSearchParams(location.search).get("import");
   if (!id) return;

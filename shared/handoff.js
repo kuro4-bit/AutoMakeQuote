@@ -1,5 +1,6 @@
 "use strict";
 
+// Temporary fixture for the handoff pull request label.
 const QuoteHandoff = (() => {
   const databaseName = "automakequote";
   const storeName = "quote-files";
